@@ -12,9 +12,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# joblib cannot always detect physical cores in sandboxes/containers; avoid a noisy warning.
-os.environ.setdefault("LOKY_MAX_CPU_COUNT", str(os.cpu_count() or 1))
-
 
 def _path_from_env(name: str, default: Path) -> Path:
     value = os.environ.get(name)
