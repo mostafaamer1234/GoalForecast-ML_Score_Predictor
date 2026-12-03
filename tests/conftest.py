@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 
-def make_soccer_league(league: str = "E0", n_teams: int = 10, seasons=(2019, 2020, 2021), seed: int = 0) -> pd.DataFrame:
+def make_soccer_league(league: str = "E0", n_teams: int = 10, seasons=(2018, 2019, 2020, 2021), seed: int = 0) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     teams = [f"{league}_team_{i}" for i in range(n_teams)]
     strength = dict(zip(teams, np.linspace(-0.4, 0.4, n_teams)))
