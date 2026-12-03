@@ -209,7 +209,7 @@ lineup data; use the market price as a prior and model only the residual; log
 live predictions and score them after each matchday against the market, which
 is the monitoring signal I would alert on.
 
-**How this maps to Rillet's stack.** Everything is Python, pandas, NumPy and
+**How this maps to a typical Python ML stack.** Everything is Python, pandas, NumPy and
 scikit-learn (pipelines, `CalibratedClassifierCV`, `PoissonRegressor`, `Ridge`,
 `RandomForestClassifier`), with XGBoost as the one extra library. The patterns
 carry over to finance data: point-in-time features with no look-ahead,
