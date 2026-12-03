@@ -110,7 +110,7 @@ def test_no_market_information_in_features():
 
 def test_season_split_never_trains_on_test_or_later_seasons(soccer_matches):
     train, test = season_split(soccer_matches, 2021, first_train_season=2020)
-    assert set(train["season"]) == {2020}
+    assert set(train["season"]) == {2020}  # 2018-2019 excluded as burn-in
     assert set(test["season"]) == {2021}
     assert train["date"].max() < test["date"].min()
 
