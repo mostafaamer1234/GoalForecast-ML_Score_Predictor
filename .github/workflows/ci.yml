@@ -4,12 +4,54 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      backtest:
+        description: "Also download real data and run the walk-forward backtest"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  backtest:
+  python:
+    name: Lint and tests (unit, leakage, API)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt ruff && pip install --no-deps .
+      - run: ruff check goalforecast tests
+      # Tests run on small synthetic fixtures, so CI needs no network or data download.
+      - run: pytest
+
+  walk-forward:
+    name: Walk-forward backtest on real data
+    if: github.event_name == 'workflow_dispatch' && inputs.backtest
+    needs: python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt && pip install --no-deps .
+      - run: python -m goalforecast download
+      - run: python -m goalforecast backtest --sport all
+      - run: cat reports/soccer_backtest.md reports/nfl_backtest.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest-reports
+          path: reports/
+
+  legacy-backtest:
+    name: v2 site backtest (backtest/, used by the deployed static site)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +60,16 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r backend/requirements.txt pytest
-      - name: Leakage and metric tests
-        run: pytest -q backtest
-      - name: Walk-forward backtest (results in job summary)
-        run: python backtest/backtest.py >> "$GITHUB_STEP_SUMMARY"
+      - run: pytest -q backtest
+      - run: python backtest/backtest.py >> "$GITHUB_STEP_SUMMARY"
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t goalforecast-api .
+      - run: docker build -f Dockerfile.web -t goalforecast-web .
 
   frontend:
     runs-on: ubuntu-latest

@@ -1,0 +1,38 @@
+# docker compose up --build
+#   trainer  downloads the public data and trains both models into a shared volume, then exits
+#   api      serves the promoted models on http://localhost:8000 (docs at /docs)
+#   web      the React app on http://localhost:5173
+services:
+  trainer:
+    build: .
+    command: ["sh", "-c", "python -m goalforecast download && python -m goalforecast train --sport all"]
+    volumes:
+      - goalforecast-state:/var/lib/goalforecast
+
+  api:
+    build: .
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+    environment:
+      GOALFORECAST_CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173"
+      GOALFORECAST_LIVE_DATA: "1"
+    ports:
+      - "8000:8000"
+    volumes:
+      - goalforecast-state:/var/lib/goalforecast
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_URL: "http://localhost:8000"
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
+volumes:
+  goalforecast-state:

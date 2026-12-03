@@ -36,3 +36,4 @@ __pycache__/
 /reports/predictions/
 *.joblib
 .ruff_cache/
+.cache/
