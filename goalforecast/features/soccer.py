@@ -116,10 +116,12 @@ class SoccerFeatureBuilder:
         self.n_updates = 0
 
     # ----------------------------------------------------------------- state
-    def _new_team_rating(self, lg: _League, ratings: dict[str, float]) -> float:
-        if len(ratings) < 10:
+    def _entry_rating(self, ratings: dict[str, float], exclude: tuple[str, ...]) -> float:
+        """Rating for a team entering the league: the level of the bottom three (relegation level)."""
+        pool = [v for t, v in ratings.items() if t not in exclude]
+        if len(pool) < 10:
             return self.p.elo_start
-        return float(np.mean(sorted(ratings.values())[:3]))  # promoted ~ relegated level
+        return float(np.mean(sorted(pool)[:3]))
 
     def _ratings_view(self, league: str, season: int) -> dict[str, float]:
         """Ratings as they will be at kick-off, applying a pending summer regression."""
@@ -130,10 +132,16 @@ class SoccerFeatureBuilder:
             return {t: v + r * (mean - v) for t, v in lg.ratings.items()}
         return lg.ratings
 
-    def _rating(self, league: str, team: str, season: int) -> float:
-        view = self._ratings_view(league, season)
-        lg = self.leagues[league]
-        return view[team] if team in view else self._new_team_rating(lg, view)
+    def _enters_league(self, league: str, team: str, season: int) -> bool:
+        """True for a team with no history, or one coming back up that has not played yet this season.
+
+        A club relegated years ago (e.g. Hull, last in the EPL in 2016/17) must not
+        keep its old rating, which would have drifted toward the league mean.
+        """
+        t = self._team(league, team)
+        if t is None:
+            return True
+        return bool(self._is_promoted(league, team, season)) and t.season != season
 
     def _team(self, league: str, team: str) -> _Team | None:
         return self.teams.get((league, team))
@@ -156,7 +164,10 @@ class SoccerFeatureBuilder:
         p = self.p
         lg = self.leagues[league]
         out: dict[str, float] = {}
-        h_elo, a_elo = self._rating(league, home, season), self._rating(league, away, season)
+        view = self._ratings_view(league, season)
+        entry = self._entry_rating(view, (home, away))
+        h_elo = entry if self._enters_league(league, home, season) else view[home]
+        a_elo = entry if self._enters_league(league, away, season) else view[away]
         out["home_elo"], out["away_elo"] = h_elo, a_elo
         out["elo_diff"] = h_elo + p.elo_home_adv - a_elo
         home_avg = lg.avg_goals + lg.home_edge / 2
@@ -164,8 +175,8 @@ class SoccerFeatureBuilder:
         for side, team in (("home", home), ("away", away)):
             t = self._team(league, team)
             promoted = self._is_promoted(league, team, season)
-            if t is None:
-                # Unseen team: promoted sides score less and concede more than average.
+            if self._enters_league(league, team, season):
+                # New or returning team: promoted sides score less and concede more than average.
                 prior_gf = lg.avg_goals * (0.85 if lg.teams_by_season else 1.0)
                 prior_ga = lg.avg_goals * (1.15 if lg.teams_by_season else 1.0)
                 gf5, ga5, pts5 = prior_gf, prior_ga, 1.1 if lg.teams_by_season else 1.35
@@ -203,11 +214,10 @@ class SoccerFeatureBuilder:
         lg.season = season if lg.season is None else max(lg.season, season)
 
         hg, ag = int(m.home_goals), int(m.away_goals)
-        entry = self._new_team_rating(lg, lg.ratings)  # same value features_for used
+        entry = self._entry_rating(lg.ratings, (m.home_team, m.away_team))  # same value features_for used
         for team in (m.home_team, m.away_team):
-            if team not in lg.ratings:
+            if self._enters_league(league, team, season):
                 lg.ratings[team] = entry
-            if (league, team) not in self.teams:
                 prior = 0.85 if lg.teams_by_season else 1.0
                 w = p.form_window
                 self.teams[(league, team)] = _Team(

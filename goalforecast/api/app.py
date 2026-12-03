@@ -313,7 +313,7 @@ def create_app(
 
     @app.get("/laliga_recent")
     def recent_laliga() -> dict:
-        return soccer_recent("SP1")
+        return soccer_recent("SP1", n=10)
 
     @app.get("/top_scorers")
     @app.get("/laliga_top_scorers")
