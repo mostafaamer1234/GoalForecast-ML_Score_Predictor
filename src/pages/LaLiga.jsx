@@ -75,6 +75,14 @@ const LALIGA_ALIASES = {
   "atletico madrid": "Atletico",
   "atletico de madrid": "Atletico",
   "real betis": "Betis",
+  // football-data.co.uk short names (what the API returns)
+  "ath madrid": "Atletico",
+  "ath bilbao": "Athletic Club",
+  sociedad: "Real Sociedad",
+  vallecano: "Rayo Vallecano",
+  espanol: "Espanyol",
+  oviedo: "Real Oviedo",
+  villarreal: "Villareal",
 };
 
 // Placeholder form (optional)
@@ -293,23 +301,21 @@ function LaLiga() {
 
       setPreds({});
 
-      for (const m of matches) {
-        try {
-          const body = {
+      // Requests run in parallel; one failure does not block the others.
+      const results = await Promise.allSettled(
+        matches.map((m) =>
+          postJson("/predict", {
             home_team: m?.teams?.home?.name,
             away_team: m?.teams?.away?.name,
             league: "LaLiga",
-          };
-
-          const data = await postJson("/predict", body);
-
-          if (!cancel && m.fixture?.id) {
-            next[m.fixture.id] = data;
-          }
-        } catch (err) {
-          console.error("Prediction error:", err);
-        }
-      }
+          })
+        )
+      );
+      results.forEach((r, i) => {
+        const id = matches[i].fixture?.id;
+        if (r.status === "fulfilled" && id) next[id] = r.value;
+        else if (r.status === "rejected") console.error("Prediction error:", r.reason);
+      });
 
       if (!cancel) {
         setPreds(next);
@@ -344,16 +350,8 @@ function LaLiga() {
     const drawProb = probs.draw ?? 0;
     const awayProb = probs.away_win ?? probs.away ?? 0;
 
+    // The outcome call comes from the probabilities, not from the most likely scoreline.
     let suggested = prediction.suggested;
-
-    if (
-      typeof prediction.home_score === "number" &&
-      typeof prediction.away_score === "number"
-    ) {
-      if (prediction.home_score > prediction.away_score) suggested = "home";
-      else if (prediction.home_score < prediction.away_score) suggested = "away";
-      else suggested = "draw";
-    }
 
     if (!suggested) {
       const best = Math.max(homeProb, drawProb, awayProb);
@@ -513,7 +511,7 @@ function LaLiga() {
                     </p>
                     {view.predictedScore && (
                       <p className="predicted-score">
-                        Predicted score: {home} {view.predictedScore.home} – {view.predictedScore.away} {away}
+                        Most likely score: {home} {view.predictedScore.home} – {view.predictedScore.away} {away}
                       </p>
                     )}
                   </div>
@@ -675,6 +673,11 @@ function LaLiga() {
                     📅 {new Date(match.fixture.date).toLocaleString()}
                   </p>
 
+                  {match.goals && (
+                    <p className="match-venue">
+                      Full time: {match.goals.home} – {match.goals.away}
+                    </p>
+                  )}
                   <p className="match-status status-ft">FT</p>
                 </div>
               );

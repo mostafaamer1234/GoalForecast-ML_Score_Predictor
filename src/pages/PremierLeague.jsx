@@ -40,15 +40,6 @@ const PLAYER_PHOTOS = {
   "Danny Welbeck": Welbeck,
 };
 
-// Simple fake "form" (W/D/L) for the table (you can tweak)
-const TEAM_FORM = {
-  Arsenal: ["W", "W", "D", "W", "W"],
-  "Manchester City": ["W", "D", "W", "W", "L"],
-  Chelsea: ["W", "W", "W", "L", "D"],
-  Sunderland: ["W", "D", "W", "L", "W"],
-  "Tottenham Hotspur": ["L", "W", "W", "D", "W"],
-};
-
 const TEAM_ALIASES = {
   "manchester united fc": "Manchester United",
   "manchester city fc": "Manchester City",
@@ -67,6 +58,16 @@ const TEAM_ALIASES = {
   "burnley fc": "Burnley",
   "west bromwich albion": "West Bromwich Albion",
   "west bromwich albion fc": "West Bromwich Albion",
+  // football-data.co.uk short names (what the API returns)
+  "man city": "Manchester City",
+  "man united": "Manchester United",
+  tottenham: "Tottenham Hotspur",
+  newcastle: "Newcastle United",
+  "west ham": "West Ham United",
+  "nott'm forest": "Nottingham Forest",
+  leeds: "Leeds United",
+  leicester: "Leicester City",
+  "west brom": "West Bromwich Albion",
 };
 
 const getTeamLogo = (name) => {
@@ -93,17 +94,10 @@ const extractPredictionView = (prediction) => {
   const drawProb = probs.draw ?? 0;
   const awayProb = probs.away_win ?? probs.away ?? 0;
 
+  // The outcome call comes from the probabilities. The most likely exact
+  // scoreline is often 1-1 even when the home side is favoured, so it must
+  // not decide the outcome.
   let suggested = prediction.suggested;
-
-  // Prefer the explicit scoreline to decide the outcome when provided
-  if (
-    typeof prediction.home_score === "number" &&
-    typeof prediction.away_score === "number"
-  ) {
-    if (prediction.home_score > prediction.away_score) suggested = "home";
-    else if (prediction.home_score < prediction.away_score) suggested = "away";
-    else suggested = "draw";
-  }
 
   if (!suggested) {
     const best = Math.max(homeProb, drawProb, awayProb);
@@ -201,19 +195,20 @@ function PremierLeague() {
       // state while we fetch the new matchday selection.
       setPreds({});
 
-      for (const m of matches) {
-        try {
-          const data = await postJson("/predict", {
+      // Requests run in parallel; one failure does not block the others.
+      const results = await Promise.allSettled(
+        matches.map((m) =>
+          postJson("/predict", {
             home_team: m.teams?.home?.name,
             away_team: m.teams?.away?.name,
             league: "EPL",
-          });
-
-          next[m.fixture.id] = data;
-        } catch (err) {
-          console.error("Prediction error:", err);
-        }
-      }
+          })
+        )
+      );
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") next[matches[i].fixture.id] = r.value;
+        else console.error("Prediction error:", r.reason);
+      });
 
       if (!cancelled) {
         setPreds(next); // replace, do NOT merge
@@ -243,8 +238,7 @@ function PremierLeague() {
     return past.slice(0, 5);
   })();
 
-  const renderFormBadges = (team) => {
-    const form = TEAM_FORM[team] || [];
+  const renderFormBadges = (form = []) => {
     return form.map((result, idx) => (
       <span
         key={idx}
@@ -436,7 +430,13 @@ function PremierLeague() {
                     </p>
                     {predictionView.predictedScore && (
                       <p className="predicted-score">
-                        Predicted score: {homeName} {predictionView.predictedScore.home} – {predictionView.predictedScore.away} {awayName}
+                        Most likely score: {homeName} {predictionView.predictedScore.home} – {predictionView.predictedScore.away} {awayName}
+                      </p>
+                    )}
+                    {match.market && (
+                      <p className="market-line">
+                        Bookmakers (margin removed): {(match.market.home_win * 100).toFixed(1)}% /{" "}
+                        {(match.market.draw * 100).toFixed(1)}% / {(match.market.away_win * 100).toFixed(1)}%
                       </p>
                     )}
                   </div>
@@ -490,7 +490,7 @@ function PremierLeague() {
                     <td>{row.gf}</td>
                     <td>{row.ga}</td>
                     <td>{row.points}</td>
-                    <td>{renderFormBadges(row.team)}</td>
+                    <td>{renderFormBadges(row.form)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -520,6 +520,11 @@ function PremierLeague() {
                 </tr>
               </thead>
               <tbody>
+                {topScorers.length === 0 && (
+                  <tr>
+                    <td colSpan={3}>Player statistics are not in the free data sources this app uses.</td>
+                  </tr>
+                )}
                 {topScorers.map((row, index) => (
                   <tr key={row.player}>
                     <td>{index + 1}</td>
@@ -609,7 +614,13 @@ function PremierLeague() {
                   <p className="match-date">
                     📅 {new Date(match.fixture.date).toLocaleString()}
                   </p>
-                  <p className="match-venue">Final / Full-time</p>
+                  {match.goals ? (
+                    <p className="match-venue">
+                      Full time: {match.goals.home} – {match.goals.away}
+                    </p>
+                  ) : (
+                    <p className="match-venue">Final / Full-time</p>
+                  )}
                   <p className="match-status status-ft">FT</p>
                 </div>
               );

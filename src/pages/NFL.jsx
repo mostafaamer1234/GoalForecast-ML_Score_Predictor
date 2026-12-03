@@ -2,7 +2,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import "./Pages.css";
 import { useEffect, useState } from "react";
-import { postJson } from "../lib/api";
+import { getJson, postJson } from "../lib/api";
 import Prescott from "../assets/players/Prescott.png";
 import Maye from "../assets/players/Maye.png";
 
@@ -44,6 +44,7 @@ const NFL_LOGOS = {
   "Washington Commanders": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/wsh.png",
 };
 
+// Static 2025 example, shown only when the API is unreachable.
 const NFL_STANDINGS = [
   {
     conference: "AFC",
@@ -577,6 +578,7 @@ const NFL_STANDINGS = [
   },
 ];
 
+// Static 2025 example, shown only when the API is unreachable.
 const NFL_SCHEDULE = [
   {
     fixture: {
@@ -756,77 +758,68 @@ const NFL_SCHEDULE = [
   },
 ];
 
-const NFL_FORM = {
-  "Philadelphia Eagles": ["W", "W", "L", "W", "W"],
-  "Kansas City Chiefs": ["W", "L", "W", "W", "D"],
-};
-
-const FALLBACK_PREDICTIONS = {
-  2001: { homeProb: 0.46, drawProb: 0.04, awayProb: 0.5, suggested: "away" },
-  2002: { homeProb: 0.41, drawProb: 0.07, awayProb: 0.52, suggested: "away" },
-  2003: { homeProb: 0.49, drawProb: 0.05, awayProb: 0.46, suggested: "home" },
-  2004: { homeProb: 0.63, drawProb: 0.04, awayProb: 0.33, suggested: "home" },
-  2005: { homeProb: 0.34, drawProb: 0.06, awayProb: 0.6, suggested: "away" },
-  2006: { homeProb: 0.53, drawProb: 0.05, awayProb: 0.42, suggested: "home" },
-  2007: { homeProb: 0.68, drawProb: 0.04, awayProb: 0.28, suggested: "home" },
-  2008: { homeProb: 0.58, drawProb: 0.05, awayProb: 0.37, suggested: "home" },
-  2009: { homeProb: 0.51, drawProb: 0.05, awayProb: 0.44, suggested: "home" },
-  2010: { homeProb: 0.55, drawProb: 0.05, awayProb: 0.4, suggested: "home" },
-  2011: { homeProb: 0.47, drawProb: 0.05, awayProb: 0.48, suggested: "away" },
-  2012: { homeProb: 0.66, drawProb: 0.05, awayProb: 0.29, suggested: "home" },
-  2013: { homeProb: 0.52, drawProb: 0.05, awayProb: 0.43, suggested: "home" },
-  2014: { homeProb: 0.64, drawProb: 0.04, awayProb: 0.32, suggested: "home" },
-  2015: { homeProb: 0.45, drawProb: 0.06, awayProb: 0.49, suggested: "away" },
-  2016: { homeProb: 0.44, drawProb: 0.06, awayProb: 0.5, suggested: "away" },
-};
-
 function NFL() {
   const [matches, setMatches] = useState([]);
   const [tableData, setTableData] = useState([]);
   const [topScorers, setTopScorers] = useState([]);
   const [recent, setRecent] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [errorMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [matchdaySize, setMatchdaySize] = useState(5);
 
   // NEW: Predictions state
   const [preds, setPreds] = useState({});
-  const predictionsPending = matches.some(
-    (m) => !preds[m.fixture.id] && !FALLBACK_PREDICTIONS[m.fixture.id]
-  );
+  const predictionsPending = matches.length > 0 && Object.keys(preds).length === 0;
 
   // -------------------------
-  // Upcoming Fixtures (placeholder)
-  // -------------------------
-  useEffect(() => {
-    setMatches(NFL_SCHEDULE.slice(0, matchdaySize));
-    setLoading(false);
-  }, [matchdaySize]);
-
-  // -------------------------
-  // Prediction Engine (NEW)
+  // Upcoming games (nflverse schedule via the API)
   // -------------------------
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    getJson(`/nfl/fixtures?limit=${matchdaySize}`)
+      .then((data) => {
+        if (cancelled) return;
+        setMatches(data.response ?? []);
+        setErrorMsg("");
+      })
+      .catch((err) => {
+        console.error("NFL fixtures error:", err);
+        if (cancelled) return;
+        setMatches(NFL_SCHEDULE.slice(0, matchdaySize));
+        setErrorMsg("Live data unavailable: showing a static example schedule without predictions.");
+      })
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [matchdaySize]);
+
+  // -------------------------
+  // Predictions from the NFL model (not the soccer model)
+  // -------------------------
+  useEffect(() => {
+    let cancelled = false;
+    setPreds({});
 
     (async () => {
+      const results = await Promise.allSettled(
+        matches.map((m) =>
+          postJson("/predict/nfl", {
+            home_team: m.teams.home.code ?? m.teams.home.name,
+            away_team: m.teams.away.code ?? m.teams.away.name,
+            neutral_site: Boolean(m.neutral_site),
+            div_game: Boolean(m.div_game),
+            playoff: Boolean(m.playoff),
+            date: m.fixture.date?.slice(0, 10),
+          })
+        )
+      );
       const next = {};
-
-      for (const m of matches) {
-        try {
-          const data = await postJson("/predict", {
-            home_team: m.teams.home.name,
-            away_team: m.teams.away.name,
-            league: "NFL",
-          });
-
-          if (!cancelled && m.fixture?.id) next[m.fixture.id] = data;
-        } catch {
-          // don’t break NFL page
-        }
-      }
-
-      if (!cancelled) setPreds((p) => ({ ...p, ...next }));
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") next[matches[i].fixture.id] = r.value;
+      });
+      if (!cancelled) setPreds(next);
     })();
 
     return () => {
@@ -835,10 +828,12 @@ function NFL() {
   }, [matches]);
 
   // -------------------------
-  // Table (placeholder)
+  // Standings (computed from this season's results)
   // -------------------------
   useEffect(() => {
-    setTableData(NFL_STANDINGS);
+    getJson("/nfl/standings")
+      .then((data) => setTableData(data.standings ?? []))
+      .catch(() => setTableData(NFL_STANDINGS));
   }, []);
 
   // -------------------------
@@ -853,19 +848,12 @@ function NFL() {
   }, []);
 
   // -------------------------
-  // Recent Results (placeholder)
+  // Recent results
   // -------------------------
   useEffect(() => {
-    const fakeRecent = [
-      {
-        fixture: { id: 10, date: "2025-12-01T20:00:00" },
-        teams: {
-          home: { name: "New England Patriots" },
-          away: { name: "New York Giants" },
-        },
-      },
-    ];
-    setRecent(fakeRecent);
+    getJson("/nfl/recent?n=8")
+      .then((data) => setRecent(data.response ?? []))
+      .catch((err) => console.error("NFL recent error:", err));
   }, []);
 
   // -------------------------
@@ -874,18 +862,16 @@ function NFL() {
   const getLogo = (team) => NFL_LOGOS[team] || DEFAULT_LOGO;
 
   const extractPredictionView = (fixtureId) => {
-    const fallback = FALLBACK_PREDICTIONS[fixtureId];
-    const prediction = preds[fixtureId];
-    const source = prediction ?? fallback ?? {};
-
-    const homeProb = source.probs?.home_win ?? source.homeProb ?? 0;
-    const awayProb = source.probs?.away_win ?? source.awayProb ?? 0;
-    const drawProb = source.probs?.draw ?? source.drawProb ?? 0;
-    const suggestedRaw = source.suggested ?? (homeProb >= awayProb ? "home" : "away");
-    const suggested =
-      typeof suggestedRaw === "string" ? suggestedRaw.toLowerCase() : suggestedRaw;
-
-    return { homeProb, awayProb, drawProb, suggested };
+    const p = preds[fixtureId];
+    if (!p) return null;
+    return {
+      homeProb: p.probabilities.home_win,
+      awayProb: p.probabilities.away_win,
+      suggested: p.suggested,
+      spread: p.predicted_spread,
+      total: p.predicted_total,
+      score: p.expected_score,
+    };
   };
 
   const getInitials = (name) =>
@@ -970,15 +956,8 @@ function NFL() {
             const home = match.teams.home.name;
             const away = match.teams.away.name;
             const view = extractPredictionView(match.fixture.id);
-
-            const outcomeLabel =
-              view.suggested === "draw"
-                ? "Draw"
-                : view.suggested === "home"
-                  ? home
-                  : view.suggested === "away"
-                    ? away
-                    : view.suggested?.toString().toUpperCase() || "—";
+            const outcomeLabel = view ? (view.suggested === "home" ? home : away) : "—";
+            const market = match.market;
 
             return (
               <div key={`pred-${match.fixture.id}`} className="match-card prediction-card">
@@ -1000,17 +979,29 @@ function NFL() {
                   📅 {new Date(match.fixture.date).toLocaleString()}
                 </p>
 
-                <div className="prediction-block">
-                  <p>
-                    <strong>Prediction:</strong> {outcomeLabel}
-                  </p>
-                  <p>
-                    🏠 {home}: {(view.homeProb * 100).toFixed(1)}% &nbsp;|&nbsp;
-                    🤝 Draw: {(view.drawProb * 100).toFixed(1)}% &nbsp;|&nbsp; ✈️ {away}: {(
-                      view.awayProb * 100
-                    ).toFixed(1)}%
-                  </p>
-                </div>
+                {view ? (
+                  <div className="prediction-block">
+                    <p>
+                      <strong>Prediction:</strong> {outcomeLabel}
+                    </p>
+                    <p>
+                      🏠 {home}: {(view.homeProb * 100).toFixed(1)}% &nbsp;|&nbsp; ✈️ {away}:{" "}
+                      {(view.awayProb * 100).toFixed(1)}%
+                    </p>
+                    <p className="predicted-score">
+                      Expected score: {home} {Math.round(view.score.home)} – {Math.round(view.score.away)} {away}
+                      {" "}(spread {view.spread >= 0 ? "-" : "+"}{Math.abs(view.spread).toFixed(1)} for {home})
+                    </p>
+                    {market?.home_win != null && (
+                      <p className="market-line">
+                        Vegas (margin removed): {home} {(market.home_win * 100).toFixed(1)}%
+                        {market.spread_line != null && <> · line {market.spread_line > 0 ? "-" : "+"}{Math.abs(market.spread_line)}</>}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="status-msg">{errorMsg ? "No prediction (API offline)" : "Fetching prediction..."}</p>
+                )}
               </div>
             );
           })}
@@ -1154,6 +1145,11 @@ function NFL() {
                     📅 {new Date(match.fixture.date).toLocaleString()}
                   </p>
 
+                  {match.goals && (
+                    <p className="match-venue">
+                      Final: {match.goals.home} – {match.goals.away}
+                    </p>
+                  )}
                   <p className="match-status status-ft">FINAL</p>
                 </div>
               );
