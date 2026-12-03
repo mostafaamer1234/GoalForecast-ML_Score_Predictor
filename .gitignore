@@ -28,3 +28,11 @@ __pycache__/
 .venv/
 .pytest_cache/
 .vercel
+
+# GoalForecast v3 pipeline: downloaded data, model artifacts and per-match
+# predictions are reproducible outputs, never committed.
+/data/
+/models/
+/reports/predictions/
+*.joblib
+.ruff_cache/
