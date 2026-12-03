@@ -35,7 +35,10 @@ include = ["goalforecast*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-filterwarnings = ["ignore:Could not find the number of physical cores:UserWarning"]
+filterwarnings = [
+    "ignore:Could not find the number of physical cores:UserWarning",
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 markers = ["network: needs internet access to download real data (deselect with -m 'not network')"]
 
 [tool.ruff]
@@ -45,4 +48,4 @@ extend-exclude = ["backend", "backtest", "site", "node_modules", ".venv"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]
+ignore = ["E501", "B905", "B008"]

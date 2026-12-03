@@ -40,7 +40,7 @@ class NFLScoreModel:
     sd_total: float = 13.0
     corr: float = 0.0
 
-    def fit(self, X: pd.DataFrame, margin: np.ndarray, total: np.ndarray) -> "NFLScoreModel":
+    def fit(self, X: pd.DataFrame, margin: np.ndarray, total: np.ndarray) -> NFLScoreModel:
         self.feature_names = list(X.columns)
         Xv = X.to_numpy(dtype=float)
         self.margin_model = _ridge(self.alpha).fit(Xv, margin)

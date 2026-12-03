@@ -45,7 +45,7 @@ def make_soccer_league(league: str = "E0", n_teams: int = 10, seasons=(2018, 201
     return df
 
 
-def make_nfl_league(n_teams: int = 8, seasons=(2019, 2020, 2021, 2022, 2023), seed: int = 0) -> pd.DataFrame:
+def make_nfl_league(n_teams: int = 8, seasons=(2017, 2018, 2019, 2020, 2021, 2022, 2023), seed: int = 0) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     codes = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"][:n_teams]
     strength = dict(zip(codes, np.linspace(-6, 6, n_teams)))

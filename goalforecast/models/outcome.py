@@ -104,7 +104,7 @@ class OutcomeModelSet:
     models: dict = field(default_factory=dict)
     feature_names: list[str] = field(default_factory=list)
 
-    def fit(self, X: pd.DataFrame, y: np.ndarray, seasons: np.ndarray) -> "OutcomeModelSet":
+    def fit(self, X: pd.DataFrame, y: np.ndarray, seasons: np.ndarray) -> OutcomeModelSet:
         self.feature_names = list(X.columns)
         Xv = X.to_numpy(dtype=float)
         specs = {

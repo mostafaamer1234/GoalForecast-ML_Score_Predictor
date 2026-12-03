@@ -17,7 +17,7 @@ used as model features; a test enforces that.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -78,7 +78,7 @@ def _season_max_age(path: Path, season: int, today: date) -> float | None:
     if season >= current_season(today):
         return config.CURRENT_DATA_MAX_AGE_HOURS
     if path.exists():
-        fetched = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).date()
+        fetched = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).date()
         if fetched >= date(season + 1, 7, 1):
             return None
     return 0.0  # force one refresh of a file cached before its season finished

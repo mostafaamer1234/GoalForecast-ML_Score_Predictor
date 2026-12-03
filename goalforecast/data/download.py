@@ -16,7 +16,7 @@ import hashlib
 import json
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -60,7 +60,7 @@ def _write_manifest_entry(dest: Path, url: str) -> None:
         "url": url,
         "sha256": _sha256(dest),
         "bytes": dest.stat().st_size,
-        "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     _manifest_path(dest).write_text(json.dumps(manifest, indent=2, sort_keys=True))
 

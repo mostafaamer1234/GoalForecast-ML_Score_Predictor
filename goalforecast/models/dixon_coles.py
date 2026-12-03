@@ -60,7 +60,7 @@ class DixonColes:
     rho: float = 0.0
     as_of: pd.Timestamp | None = None
 
-    def fit(self, matches: pd.DataFrame, as_of: pd.Timestamp | None = None) -> "DixonColes":
+    def fit(self, matches: pd.DataFrame, as_of: pd.Timestamp | None = None) -> DixonColes:
         """Fit on matches strictly before ``as_of`` (default: day after the last match)."""
         as_of = pd.Timestamp(as_of) if as_of is not None else matches["date"].max() + pd.Timedelta(days=1)
         m = matches[(matches["date"] < as_of) & (matches["date"] >= as_of - pd.Timedelta(days=self.window_days))]
