@@ -65,7 +65,7 @@ class SoccerFeatureParams:
     elo_k: float = 20.0
     elo_home_adv: float = 60.0
     elo_start: float = 1500.0
-    elo_season_regression: float = 0.2  # pull 20% toward the league mean each summer
+    elo_season_regression: float = 0.2  # pull 20% toward 1500 each summer
     form_window: int = 5
     strength_alpha: float = 0.08  # EWMA weight of the newest match for attack/defence
     league_alpha: float = 0.01
@@ -124,12 +124,16 @@ class SoccerFeatureBuilder:
         return float(np.mean(sorted(pool)[:3]))
 
     def _ratings_view(self, league: str, season: int) -> dict[str, float]:
-        """Ratings as they will be at kick-off, applying a pending summer regression."""
+        """Ratings as they will be at kick-off, applying a pending summer regression.
+
+        Regression is toward the fixed ``elo_start`` anchor, not the current mean:
+        promoted sides enter at relegation level, so a mean-anchored scale drifted
+        down ~7 points a season, a covariate shift for the absolute Elo features.
+        """
         lg = self.leagues[league]
         if lg.season is not None and season > lg.season and lg.ratings:
-            mean = float(np.mean(list(lg.ratings.values())))
-            r = self.p.elo_season_regression
-            return {t: v + r * (mean - v) for t, v in lg.ratings.items()}
+            anchor, r = self.p.elo_start, self.p.elo_season_regression
+            return {t: v + r * (anchor - v) for t, v in lg.ratings.items()}
         return lg.ratings
 
     def _enters_league(self, league: str, team: str, season: int) -> bool:
